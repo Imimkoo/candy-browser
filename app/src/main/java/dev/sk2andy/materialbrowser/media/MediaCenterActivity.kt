@@ -1,6 +1,7 @@
 package dev.sk2andy.materialbrowser.media
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +88,9 @@ class MediaCenterActivity : ComponentActivity() {
                             this, task.taskKey, task.url, task.preset, task.playlist, task.aria2,
                         )
                     },
+                    onOpenPlayer = {
+                        startActivity(Intent(this, MediaPlayerActivity::class.java))
+                    },
                 )
             }
         }
@@ -162,6 +166,7 @@ private fun MediaCenterScreen(
     tasks: List<MediaTaskPresentation>,
     onInspect: () -> Unit, onDownload: () -> Unit, onBack: () -> Unit,
     onCancel: (MediaTaskPresentation) -> Unit, onRetry: (MediaTaskPresentation) -> Unit,
+    onOpenPlayer: () -> Unit,
 ) {
     val context = LocalContext.current
     Scaffold(
@@ -184,6 +189,9 @@ private fun MediaCenterScreen(
                 Card(shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("تنزيل الفيديو والصوت", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Button(onClick = onOpenPlayer, modifier = Modifier.fillMaxWidth()) {
+                            Text("فتح مشغل الفيديو والصوت")
+                        }
                         Text(
                             "حلّل الرابط ثم اختر إعداد التنزيل. المحرك مدمج داخل التطبيق ويستخدم yt-dlp وFFmpeg وaria2.",
                             style = MaterialTheme.typography.bodyMedium,
