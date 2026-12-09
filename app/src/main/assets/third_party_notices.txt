@@ -28,6 +28,14 @@ Source and bundled dependency notices: https://github.com/mozilla/application-se
 Their Glean SDK dependency is available at https://github.com/mozilla/glean
 Mozilla Public License 2.0: https://www.mozilla.org/en-US/MPL/2.0/
 
+Integrated media download engine
+--------------------------------
+
+- youtubedl-android 0.18.1 (yt-dlp wrapper), FFmpeg 0.18.1 and aria2c 0.18.1.
+  Source: https://github.com/yausername/youtubedl-android/tree/0.18.1
+  License: GNU General Public License v3.0. The source and full license are retained
+  with the Ibrahim Media Suite source distribution.
+
 Offline speech
 --------------
 
