@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,7 +21,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -122,27 +117,26 @@ class MediaCenterActivity : ComponentActivity() {
         val target = url.trim()
         if (target.isBlank() || starting) return
         starting = true
-        MediaDownloadWorker.enqueue(
-            applicationContext, UUID.randomUUID().toString(), target, preset, playlist, aria2,
-        )
+        val taskKey = UUID.randomUUID().toString()
+        MediaDownloadWorker.enqueue(applicationContext, taskKey, target, preset, playlist, aria2)
         starting = false
         inspection = null
         inspectError = null
     }
 
     private fun presentTask(info: WorkInfo): MediaTaskPresentation {
-        val data = info.inputData
+        val meta = MediaDownloadTaskStore.get(this, info.id.toString())
         return MediaTaskPresentation(
-            id = info.id, taskKey = data.getString(MediaDownloadWorker.KEY_TASK_KEY) ?: info.id.toString(),
-            url = data.getString(MediaDownloadWorker.KEY_URL).orEmpty(), state = info.state,
+            id = info.id, taskKey = meta?.taskKey ?: info.id.toString(),
+            url = meta?.url.orEmpty(), state = info.state,
             progress = info.progress.getInt(MediaDownloadWorker.KEY_PROGRESS, 0),
             eta = info.progress.getLong(MediaDownloadWorker.KEY_ETA, 0L),
             line = info.progress.getString(MediaDownloadWorker.KEY_LINE).orEmpty(),
             error = info.outputData.getString(MediaDownloadWorker.KEY_ERROR),
             output = info.outputData.getString(MediaDownloadWorker.KEY_RESULT_NAME),
-            preset = MediaDownloadPreset.fromId(data.getString(MediaDownloadWorker.KEY_PRESET)),
-            playlist = data.getBoolean(MediaDownloadWorker.KEY_PLAYLIST, false),
-            aria2 = data.getBoolean(MediaDownloadWorker.KEY_ARIA2, true),
+            preset = MediaDownloadPreset.fromId(meta?.preset),
+            playlist = meta?.playlist ?: false,
+            aria2 = meta?.aria2 ?: true,
         )
     }
 
@@ -176,7 +170,7 @@ private fun MediaCenterScreen(
                 title = { Text("مركز الوسائط") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                        Text("رجوع")
                     }
                 },
             )
@@ -198,14 +192,12 @@ private fun MediaCenterScreen(
                         OutlinedTextField(
                             value = url, onValueChange = onUrlChange, modifier = Modifier.fillMaxWidth(),
                             label = { Text("رابط الفيديو أو قائمة التشغيل") }, singleLine = true,
-                            leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = onInspect, enabled = url.isNotBlank() && !inspecting) {
                                 if (inspecting) CircularProgressIndicator() else Text("تحليل الصيغ")
                             }
                             Button(onClick = onDownload, enabled = url.isNotBlank() && !starting) {
-                                Icon(Icons.Default.Download, contentDescription = null)
                                 Text("بدء التنزيل")
                             }
                         }
