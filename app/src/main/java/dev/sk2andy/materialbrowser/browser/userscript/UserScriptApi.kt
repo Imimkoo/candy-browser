@@ -25,6 +25,15 @@ internal object UserScriptApi {
         }
         val definitions = mutableListOf<String>()
         definitions += defineValue("GM_info", info.toString())
+        if (UserScriptGrant.UnsafeWindow in script.grants) {
+            definitions += defineValue("unsafeWindow", "window.wrappedJSObject || window")
+        }
+        if (UserScriptGrant.XmlHttpRequest in script.grants) {
+            definitions += networkRequestApi(script)
+        }
+        if (UserScriptGrant.Download in script.grants) {
+            definitions += downloadApi(script)
+        }
         if (UserScriptGrant.AddStyle in script.grants) {
             definitions += defineFunction(
                 "GM_addStyle",
@@ -101,6 +110,121 @@ internal object UserScriptApi {
             })();
         """.trimIndent()
     }
+
+
+    private fun networkRequestApi(script: UserScript): String = defineFunction(
+        "GM_xmlhttpRequest",
+        """
+            (details = {}) => {
+                const runtime = globalThis.browser?.runtime;
+                if (!runtime || typeof runtime.sendMessage !== "function") {
+                    queueMicrotask(() => details.onerror?.({ error: "Cross-origin request bridge unavailable" }));
+                    return { abort() {} };
+                }
+                const requestId = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
+                let settled = false;
+                const request = {
+                    abort() {
+                        if (settled) return;
+                        settled = true;
+                        runtime.sendMessage({
+                            type: "network-abort",
+                            protocolVersion: 3,
+                            scriptId: ${org.json.JSONObject.quote(script.id)},
+                            requestId,
+                        }).catch(() => {});
+                        details.onabort?.({ status: 0, statusText: "abort" });
+                    },
+                };
+                runtime.sendMessage({
+                    type: "network-request",
+                    protocolVersion: 3,
+                    scriptId: ${org.json.JSONObject.quote(script.id)},
+                    requestId,
+                    url: String(details.url || ""),
+                    method: String(details.method || "GET").toUpperCase(),
+                    headers: details.headers && typeof details.headers === "object" ? details.headers : {},
+                    responseType: String(details.responseType || "text"),
+                    timeout: Number(details.timeout || 0),
+                    data: typeof details.data === "string" ? details.data : undefined,
+                }).then((result) => {
+                    if (settled) return;
+                    settled = true;
+                    if (!result || result.ok !== true) {
+                        const error = { error: result?.error || "Request failed", status: result?.status || 0 };
+                        if (result?.timedOut) details.ontimeout?.(error);
+                        else details.onerror?.(error);
+                        return;
+                    }
+                    let response;
+                    if (result.responseBase64) {
+                        const binary = atob(result.responseBase64);
+                        const bytes = new Uint8Array(binary.length);
+                        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                        response = bytes.buffer;
+                    } else {
+                        response = result.responseText || "";
+                    }
+                    details.onload?.({
+                        status: result.status,
+                        statusText: result.statusText || "",
+                        finalUrl: result.finalUrl || String(details.url || ""),
+                        responseHeaders: result.responseHeaders || "",
+                        response,
+                        responseText: typeof response === "string" ? response : "",
+                    });
+                }).catch((error) => {
+                    if (settled) return;
+                    settled = true;
+                    details.onerror?.({ error: String(error?.message || error) });
+                });
+                return request;
+            }
+        """.trimIndent(),
+    )
+
+    private fun downloadApi(script: UserScript): String = defineFunction(
+        "GM_download",
+        """
+            (details = {}) => {
+                const runtime = globalThis.browser?.runtime;
+                if (!runtime || typeof runtime.sendMessage !== "function") {
+                    queueMicrotask(() => details.onerror?.({ error: "Download bridge unavailable" }));
+                    return { abort() {} };
+                }
+                const requestId = (Date.now() * 1000 + Math.floor(Math.random() * 1000)) % 2147483647;
+                let cancelled = false;
+                runtime.sendMessage({
+                    type: "download",
+                    protocolVersion: 3,
+                    scriptId: ${org.json.JSONObject.quote(script.id)},
+                    requestId,
+                    url: String(details.url || ""),
+                    name: String(details.name || "download.bin"),
+                    saveAs: details.saveAs === true,
+                    headers: details.headers && typeof details.headers === "object" ? details.headers : {},
+                }).then((result) => {
+                    if (cancelled) return;
+                    if (result?.ok === true) details.onload?.({ downloadId: result.downloadId });
+                    else details.onerror?.({ error: result?.error || "Download failed" });
+                }).catch((error) => {
+                    if (!cancelled) details.onerror?.({ error: String(error?.message || error) });
+                });
+                return {
+                    abort() {
+                        cancelled = true;
+                        runtime.sendMessage({
+                            type: "network-abort",
+                            protocolVersion: 3,
+                            scriptId: ${org.json.JSONObject.quote(script.id)},
+                            requestId,
+                        }).catch(() => {});
+                        details.onabort?.({});
+                    },
+                };
+            }
+        """.trimIndent(),
+    )
 
     private fun resourceApi(script: UserScript): String {
         val resources = JSONObject().also { output ->
