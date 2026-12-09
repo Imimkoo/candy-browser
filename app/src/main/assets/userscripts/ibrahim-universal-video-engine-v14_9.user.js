@@ -44,7 +44,7 @@
   "cacheLimitMB": 0, // 0 = no script-imposed cap; browser quota is authoritative
   "hudPosition": "bottom-right",
   "hudOpacity": 0.94,
-  "hudMinimized": false,
+  "hudMinimized": true,
   "uiLang": "ar",
   "enablePlayerTuners": true,
   "enableClosedShadowHook": true,
@@ -67,6 +67,7 @@
 
   let cfg = loadConfig();
   cfg.bufferMode = 'auto';
+  cfg.hudMinimized = true;
   delete cfg.manualBufferMode;
   delete cfg.manualTargetSeconds;
   cfg.cacheLimitMB = 0; // no user-configured or inherited fixed cap for persistent storage
@@ -4901,7 +4902,13 @@
       background: 'transparent', color: '#94a3b8', border: 'none', fontSize: '16px', cursor: 'pointer', lineHeight: '1',
     }, '×');
     closeBtn.type = 'button';
-    closeBtn.addEventListener('click', () => { expanded = false; panelEl.style.display = 'none'; });
+    closeBtn.addEventListener('click', () => {
+      expanded = false;
+      cfg.hudMinimized = true;
+      saveConfig();
+      panelEl.style.display = 'none';
+      uiHost.style.display = 'none';
+    });
     pHeadBtns.append(langBtn, closeBtn);
     pHeader.append(pTitle, pHeadBtns);
 
@@ -5185,7 +5192,7 @@
     selectVideo();
     ensureUI();
     if (!uiHost) return;
-    uiHost.style.display = 'block';
+    uiHost.style.display = expanded ? 'block' : 'none';
 
     const curT = activeVideo ? safe(() => activeVideo.currentTime, 0) : lastVideoTime;
     if (activeVideo && Math.abs(curT - lastVideoTime) > 1.85) triggerSeekReset();
@@ -5216,6 +5223,39 @@
     if (expanded && (panelDirty || Date.now() - lastPanelRenderTime > 1200)) {
       renderPanelBody();
     }
+  }
+
+
+  function openIbrahimPanel(tabName) {
+    ensureUI();
+    if (!uiHost || !panelEl) return;
+    activeTab = ['control', 'offline', 'links', 'telemetry'].includes(tabName) ? tabName : 'control';
+    cfg.hudMinimized = true;
+    expanded = true;
+    saveConfig();
+    applyMinimizeState();
+    if (barEl) barEl.style.display = 'none';
+    if (miniChip) miniChip.style.display = 'none';
+    panelEl.style.display = 'block';
+    uiHost.style.display = 'block';
+    panelDirty = true;
+    renderPanelBody();
+    refreshUI();
+  }
+
+  function closeIbrahimPanel() {
+    expanded = false;
+    cfg.hudMinimized = true;
+    saveConfig();
+    if (panelEl) panelEl.style.display = 'none';
+    if (uiHost) uiHost.style.display = 'none';
+  }
+
+  if (typeof GM_registerMenuCommand === 'function') {
+    GM_registerMenuCommand('إبراهيم · إعدادات البفر', () => openIbrahimPanel('control'));
+    GM_registerMenuCommand('إبراهيم · التنزيلات وتحليل الوسائط', () => openIbrahimPanel('links'));
+    GM_registerMenuCommand('إبراهيم · الترميز واستهلاك البيانات', () => openIbrahimPanel('telemetry'));
+    GM_registerMenuCommand('إبراهيم · إغلاق لوحة الوسائط', closeIbrahimPanel);
   }
 
   observeRoot(document);
