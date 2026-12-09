@@ -221,6 +221,10 @@
             android:exported="true"
             android:permission="android.permission.DUMP" />
         <activity
+            android:name=".media.MediaPlayerActivity"
+            android:exported="false"
+            android:supportsPictureInPicture="true" />
+        <activity
             android:name=".media.MediaCenterActivity"
             android:exported="false">
             <intent-filter>
