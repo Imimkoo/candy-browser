@@ -224,6 +224,7 @@ function ensureListeners() {
     }
     const key = portKey(authorization.geckoTabId, authorization.frameId,
       authorization.documentId, scriptId);
+    Object.defineProperty(port, "__candyDocumentKey", { value: key });
     const previous = userScriptPorts.get(key)?.port;
     if (previous && previous !== port) previous.disconnect();
     userScriptPorts.set(key, {
@@ -312,7 +313,7 @@ async function reconcile(port, message) {
     const incomingIds = new Set(message.scripts.map((script) => script.id));
     const existingIds = new Set(existing.map((script) => script.id));
     const removedIds = existing.map((script) => script.id).filter((id) => !incomingIds.has(id));
-    const asRegistration = ({ scriptId, ...registration }) => registration;
+    const asRegistration = ({ scriptId, connectHosts, ...registration }) => registration;
     const updated = message.scripts.filter((script) => existingIds.has(script.id)).map(asRegistration);
     const added = message.scripts.filter((script) => !existingIds.has(script.id)).map(asRegistration);
     scriptWorlds.clear();
