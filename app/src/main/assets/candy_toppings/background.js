@@ -24,15 +24,19 @@ function portKey(tabId, frameId, documentId, scriptId) {
   return `${tabId}:${frameId}:${documentId}:${scriptId}`;
 }
 
-function isConnectAllowed(urlText, hosts) {
+function isConnectAllowed(urlText, hosts, pageUrl) {
   let url;
-  try { url = new URL(urlText); } catch (_) { return false; }
+  let page;
+  try {
+    url = new URL(urlText);
+    page = new URL(pageUrl);
+  } catch (_) { return false; }
   if (url.protocol !== "https:" && url.protocol !== "http:") return false;
   const hostname = url.hostname.toLowerCase();
   return (hosts || []).some((allowed) => {
     const host = String(allowed || "").toLowerCase();
     if (host === "*") return true;
-    if (host === "self") return true;
+    if (host === "self") return hostname === page.hostname.toLowerCase();
     if (host.startsWith("*.")) {
       const suffix = host.slice(2);
       return hostname === suffix || hostname.endsWith("." + suffix);
@@ -56,7 +60,7 @@ function encodeBase64(bytes) {
 
 async function performNetworkRequest(message, sender) {
   const policy = scriptPolicies.get(message.scriptId);
-  if (!policy || !isConnectAllowed(message.url, policy.connectHosts)) {
+  if (!policy || !isConnectAllowed(message.url, policy.connectHosts, sender.url)) {
     return { ok: false, error: "The userscript is not authorized for this host" };
   }
   const key = requestKey(sender, message.scriptId, message.requestId);
