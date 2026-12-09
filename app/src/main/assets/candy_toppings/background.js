@@ -11,6 +11,8 @@ const pendingBridgeRequests = new Map();
 const scriptWorlds = new Map();
 const documentAuthorizations = new Map();
 const userScriptPorts = new Map();
+const scriptPolicies = new Map();
+const activeNetworkRequests = new Map();
 
 function documentKey(sender, scriptId) {
   if (!Number.isSafeInteger(sender?.tab?.id) || !Number.isSafeInteger(sender.frameId) ||
@@ -20,6 +22,132 @@ function documentKey(sender, scriptId) {
 
 function portKey(tabId, frameId, documentId, scriptId) {
   return `${tabId}:${frameId}:${documentId}:${scriptId}`;
+}
+
+function isConnectAllowed(urlText, hosts) {
+  let url;
+  try { url = new URL(urlText); } catch (_) { return false; }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  const hostname = url.hostname.toLowerCase();
+  return (hosts || []).some((allowed) => {
+    const host = String(allowed || "").toLowerCase();
+    if (host === "*") return true;
+    if (host === "self") return true;
+    if (host.startsWith("*.")) {
+      const suffix = host.slice(2);
+      return hostname === suffix || hostname.endsWith("." + suffix);
+    }
+    return hostname === host;
+  });
+}
+
+function requestKey(sender, scriptId, requestId) {
+  return portKey(sender.tab.id, sender.frameId, sender.documentId, scriptId) + ":" + requestId;
+}
+
+function encodeBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunk, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+async function performNetworkRequest(message, sender) {
+  const policy = scriptPolicies.get(message.scriptId);
+  if (!policy || !isConnectAllowed(message.url, policy.connectHosts)) {
+    return { ok: false, error: "The userscript is not authorized for this host" };
+  }
+  const key = requestKey(sender, message.scriptId, message.requestId);
+  const controller = new AbortController();
+  activeNetworkRequests.set(key, controller);
+  let timeoutId = null;
+  const timeout = Number(message.timeout || 0);
+  if (timeout > 0) timeoutId = setTimeout(() => controller.abort("timeout"), Math.min(timeout, 120000));
+  try {
+    const headers = {};
+    if (message.headers && typeof message.headers === "object") {
+      for (const [name, value] of Object.entries(message.headers)) {
+        if (/^[!#$%&'*+.^_|~0-9a-z-]{1,64}$/i.test(name) &&
+            typeof value === "string" && value.length <= 4096) headers[name] = value;
+      }
+    }
+    const response = await fetch(message.url, {
+      method: String(message.method || "GET").toUpperCase(),
+      headers,
+      body: message.data,
+      credentials: "include",
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    const responseHeaders = [...response.headers.entries()]
+      .map(([name, value]) => name + ": " + value)
+      .join("\r\n");
+    const isRange = Object.keys(headers).some((name) => name.toLowerCase() === "range");
+    const reader = response.body?.getReader();
+    const chunks = [];
+    let total = 0;
+    if (reader) {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        total += part.value.byteLength;
+        if (isRange && response.status === 200 && total > 128 * 1024) {
+          await reader.cancel();
+          break;
+        }
+        const limit = message.responseType === "arraybuffer" ? 8 * 1024 * 1024 : 4 * 1024 * 1024;
+        if (total > limit) {
+          await reader.cancel();
+          return { ok: false, error: "Cross-origin response exceeded the safe response limit" };
+        }
+        chunks.push(part.value);
+      }
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    const result = {
+      ok: response.status >= 200 && response.status < 400,
+      status: response.status,
+      statusText: response.statusText,
+      finalUrl: response.url,
+      responseHeaders,
+    };
+    if (message.responseType === "arraybuffer") result.responseBase64 = encodeBase64(bytes);
+    else result.responseText = new TextDecoder("utf-8").decode(bytes);
+    return result;
+  } catch (error) {
+    const timedOut = controller.signal.aborted && timeout > 0;
+    return { ok: false, error: timedOut ? "Request timed out" : String(error), timedOut };
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+    activeNetworkRequests.delete(key);
+  }
+}
+
+async function startDownload(message) {
+  const policy = scriptPolicies.get(message.scriptId);
+  if (!policy || !isConnectAllowed(message.url, policy.connectHosts)) {
+    return { ok: false, error: "The userscript is not authorized for this download host" };
+  }
+  if (!browser.downloads || typeof browser.downloads.download !== "function") {
+    return { ok: false, error: "Native browser downloads are unavailable" };
+  }
+  const filename = String(message.name || "download.bin")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 180);
+  try {
+    const downloadId = await browser.downloads.download({
+      url: message.url,
+      filename,
+      saveAs: message.saveAs === true,
+      headers: message.headers && typeof message.headers === "object" ? message.headers : {},
+    });
+    return { ok: true, downloadId };
+  } catch (error) {
+    return { ok: false, error: String(error) };
+  }
 }
 
 function randomChallenge() {
@@ -132,7 +260,22 @@ function ensureListeners() {
       message.scriptId,
     ));
     const authorization = portEntry?.authorization;
-    if (message.type !== "bridge" || !authorization || typeof message.payload !== "string" ||
+    if (!authorization) return undefined;
+    if (message.type === "network-request") {
+      if (!Number.isSafeInteger(message.requestId) || message.requestId < 1 ||
+          typeof message.url !== "string" || message.url.length > 8192) return undefined;
+      return performNetworkRequest(message, sender);
+    }
+    if (message.type === "network-abort") {
+      if (!Number.isSafeInteger(message.requestId)) return undefined;
+      activeNetworkRequests.get(requestKey(sender, message.scriptId, message.requestId))?.abort();
+      return { ok: true };
+    }
+    if (message.type === "download") {
+      if (!Number.isSafeInteger(message.requestId) || typeof message.url !== "string") return undefined;
+      return startDownload(message);
+    }
+    if (message.type !== "bridge" || typeof message.payload !== "string" ||
         message.payload.length > 34816) return undefined;
     return requestNative({
       type: "bridge",
@@ -173,7 +316,13 @@ async function reconcile(port, message) {
     const updated = message.scripts.filter((script) => existingIds.has(script.id)).map(asRegistration);
     const added = message.scripts.filter((script) => !existingIds.has(script.id)).map(asRegistration);
     scriptWorlds.clear();
-    message.scripts.forEach((script) => scriptWorlds.set(script.scriptId, script.worldId));
+    scriptPolicies.clear();
+    message.scripts.forEach((script) => {
+      scriptWorlds.set(script.scriptId, script.worldId);
+      scriptPolicies.set(script.scriptId, {
+        connectHosts: Array.isArray(script.connectHosts) ? script.connectHosts : [],
+      });
+    });
     documentAuthorizations.clear();
     for (const [key, entry] of userScriptPorts.entries()) {
       if (scriptWorlds.get(entry.scriptId) !== entry.worldId) {
