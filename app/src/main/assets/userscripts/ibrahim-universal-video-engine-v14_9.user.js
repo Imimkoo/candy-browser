@@ -5233,7 +5233,6 @@
     cfg.hudMinimized = true;
     expanded = true;
     saveConfig();
-    applyMinimizeState();
     if (barEl) barEl.style.display = 'none';
     if (miniChip) miniChip.style.display = 'none';
     panelEl.style.display = 'block';
