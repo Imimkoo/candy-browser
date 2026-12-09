@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ibrahim-browser-customization
+      - ibrahim-media-suite
   workflow_dispatch:
 
 permissions:
@@ -134,7 +135,7 @@ jobs:
       - name: Publish debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Ibrahim-Browser-Android-ARM64-debug
+          name: Ibrahim-Media-Suite-Android-ARM64-debug
           path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
           retention-days: 14
