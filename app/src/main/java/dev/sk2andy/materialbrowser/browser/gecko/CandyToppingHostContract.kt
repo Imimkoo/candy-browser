@@ -26,6 +26,7 @@ internal data class GeckoToppingRegistration(
     val matchPatterns: List<String>,
     val includeGlobs: List<String>,
     val excludeGlobs: List<String>,
+    val connectHosts: List<String>,
     val runAt: String,
     val allFrames: Boolean,
 )
@@ -96,6 +97,8 @@ internal object CandyToppingHostCompiler {
             append('\u0000')
             append(script.effectiveFrameScope.wireValue)
             append('\u0000')
+            append(script.connectHosts.joinToString("\u0000"))
+            append('\u0000')
             append(script.requires.joinToString("\u0000") { require -> require.source.orEmpty() })
             append('\u0000')
             append(script.resources.joinToString("\u0000") { resource ->
@@ -147,6 +150,7 @@ internal object CandyToppingHostCompiler {
             },
             includeGlobs = script.includePatterns,
             excludeGlobs = script.excludePatterns,
+            connectHosts = script.connectHosts,
             runAt = when (script.runAt) {
                 UserScriptRunAt.DocumentStart -> "document_start"
                 UserScriptRunAt.DocumentEnd -> "document_end"
@@ -194,6 +198,8 @@ internal object CandyToppingHostCompiler {
 
     private val BRIDGE_GRANTS = setOf(
         UserScriptGrant.DeleteValue,
+        UserScriptGrant.XmlHttpRequest,
+        UserScriptGrant.Download,
         UserScriptGrant.OpenInTab,
         UserScriptGrant.RegisterMenuCommand,
         UserScriptGrant.SetValue,
