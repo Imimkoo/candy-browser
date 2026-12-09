@@ -5,7 +5,7 @@ import java.net.URI
 
 internal object UserScriptParser {
     const val MAX_SCRIPTS = 128
-    const val MAX_SOURCE_BYTES = 256 * 1_024
+    const val MAX_SOURCE_BYTES = 512 * 1_024
     const val MAX_NAME_CHARS = 120
     const val MAX_PATTERN_CHARS = 2_048
     const val MAX_PATTERNS_PER_KIND = 64
@@ -34,7 +34,8 @@ internal object UserScriptParser {
             values.getOrPut(key, ::mutableListOf).add(value)
         }
 
-        if (values.containsKey("connect")) {
+        val connectHosts = values["connect"].orEmpty()
+        if (connectHosts.size > 64 || connectHosts.any { host -> !isValidConnectHost(host) }) {
             return rejected(UserScriptRejectionReason.PrivilegedGrant)
         }
         val grantValues = values["grant"].orEmpty()
@@ -138,6 +139,7 @@ internal object UserScriptParser {
                 includePatterns = includes,
                 excludePatterns = excludes,
                 grants = grants.filterNotNull().toSet(),
+                connectHosts = connectHosts.map(String::lowercase).distinct(),
                 runAt = runAt,
                 requires = requires,
                 resources = resources,
@@ -184,6 +186,20 @@ internal object UserScriptParser {
         val end = start + 1 + endOffset
         if (lines.drop(end + 1).any { line -> METADATA_START.matches(line) }) return null
         return lines.subList(start + 1, end)
+    }
+
+    private fun isValidConnectHost(value: String): Boolean {
+        val host = value.trim().lowercase()
+        if (host == "*" || host == "self") return true
+        if (host.length !in 1..253 || host.contains('/') || host.contains('@') ||
+            host.contains(':') || host.any(Char::isISOControl) || host.any(Char::isWhitespace)
+        ) return false
+        val candidate = host.removePrefix("*.")
+        if (candidate.isBlank() || candidate.contains('*')) return false
+        return runCatching {
+            val parsed = URI("https://$candidate/")
+            parsed.host != null && parsed.rawUserInfo == null && parsed.port == -1
+        }.getOrDefault(false)
     }
 
     private fun isValidId(value: String): Boolean =
