@@ -15,6 +15,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 internal class MediaDownloadWorker(appContext: Context, params: WorkerParameters) :
@@ -44,8 +45,12 @@ internal class MediaDownloadWorker(appContext: Context, params: WorkerParameters
                 Data.Builder().putString(KEY_RESULT_PATH, resultFile.absolutePath)
                     .putString(KEY_RESULT_NAME, resultFile.name).putInt(KEY_PROGRESS, 100).build(),
             )
+        } catch (cancelled: CancellationException) {
+            MediaDownloaderEngine.stop(processId)
+            throw cancelled
         } catch (error: Throwable) {
             if (isStopped) {
+                MediaDownloaderEngine.stop(processId)
                 Result.failure(errorData("تم إيقاف المهمة. يمكن استكمال الملف الجزئي بإعادة المحاولة."))
             } else if (runAttemptCount < MAX_RETRIES &&
                 error !is IllegalArgumentException && error !is SecurityException
@@ -55,11 +60,6 @@ internal class MediaDownloadWorker(appContext: Context, params: WorkerParameters
                 Result.failure(errorData(error.message ?: "حدث خطأ أثناء التنزيل"))
             }
         }
-    }
-
-    override fun onStopped() {
-        MediaDownloaderEngine.stop(id.toString())
-        super.onStopped()
     }
 
     private fun foregroundInfo(message: String, progress: Int): ForegroundInfo {
@@ -125,6 +125,11 @@ internal class MediaDownloadWorker(appContext: Context, params: WorkerParameters
                         .putBoolean(KEY_ARIA2, aria2).build(),
                 )
                 .addTag(TAG).build()
+            MediaDownloadTaskStore.put(
+                context,
+                request.id.toString(),
+                MediaDownloadTaskMeta(taskKey, url.trim(), preset.id, playlist, aria2),
+            )
             WorkManager.getInstance(context).enqueueUniqueWork(
                 uniqueName(taskKey), androidx.work.ExistingWorkPolicy.REPLACE, request,
             )
