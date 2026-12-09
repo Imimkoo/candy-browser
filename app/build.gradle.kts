@@ -758,6 +758,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     // GeckoView resolves Media3 core at 1.11.1; keep the system-session API on that same version.
     implementation("androidx.media3:media3-session:1.11.1")
+    implementation("io.github.aryan447:mpv-android-lib:0.1.1")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
     implementation("androidx.webkit:webkit:1.16.0")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
