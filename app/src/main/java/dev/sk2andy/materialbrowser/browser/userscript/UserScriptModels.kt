@@ -16,6 +16,7 @@ internal data class UserScript(
     val includePatterns: List<String>,
     val excludePatterns: List<String>,
     val grants: Set<UserScriptGrant>,
+    val connectHosts: List<String> = emptyList(),
     val runAt: UserScriptRunAt,
     val requires: List<UserScriptRequire> = emptyList(),
     val resources: List<UserScriptResource> = emptyList(),
@@ -46,6 +47,9 @@ internal enum class UserScriptGrant(
     private vararg val aliases: String,
 ) {
     AddStyle("GM_addStyle", "GM.addStyle"),
+    UnsafeWindow("unsafeWindow"),
+    XmlHttpRequest("GM_xmlhttpRequest", "GM.xmlHttpRequest"),
+    Download("GM_download", "GM.download"),
     DeleteValue("GM_deleteValue", "GM.deleteValue"),
     GetValue("GM_getValue", "GM.getValue"),
     GetResourceText("GM_getResourceText", "GM.getResourceText"),
