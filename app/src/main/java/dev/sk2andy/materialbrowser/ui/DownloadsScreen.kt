@@ -84,6 +84,7 @@ internal fun DownloadsScreen(
     onCancelDownload: (DownloadEntry) -> Unit = {},
     onTogglePauseDownload: (DownloadEntry) -> Unit = {},
     onOpenSource: (DownloadEntry) -> Unit = {},
+    onOpenMediaCenter: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -125,6 +126,9 @@ internal fun DownloadsScreen(
                     }
                 },
                 actions = {
+                    TextButton(onClick = onOpenMediaCenter) {
+                        Text("مركز الوسائط")
+                    }
                     TextButton(
                         onClick = { clearConfirmationVisible = true },
                         enabled = clearableDownloads.isNotEmpty() && !isClearing,
