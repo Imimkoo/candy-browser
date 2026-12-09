@@ -21,6 +21,7 @@ import dev.sk2andy.materialbrowser.data.BrowserSessionStore
 import dev.sk2andy.materialbrowser.data.DownloadEntry
 import dev.sk2andy.materialbrowser.data.DownloadRepository
 import dev.sk2andy.materialbrowser.data.DownloadSourceRules
+import dev.sk2andy.materialbrowser.media.MediaCenterActivity
 import dev.sk2andy.materialbrowser.ui.DownloadsScreen
 import dev.sk2andy.materialbrowser.ui.theme.CandyTheme
 import dev.sk2andy.materialbrowser.ui.theme.setCandyContent
@@ -62,6 +63,9 @@ class DownloadsActivity : ComponentActivity() {
                     onCancelDownload = { entry -> updateDownload { repository.cancel(entry) } },
                     onTogglePauseDownload = { entry -> updateDownload { repository.togglePause(entry) } },
                     onOpenSource = ::openSource,
+                    onOpenMediaCenter = {
+                        startActivity(Intent(this@DownloadsActivity, MediaCenterActivity::class.java))
+                    },
                 )
             }
         }
